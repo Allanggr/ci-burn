@@ -22,8 +22,8 @@ test("the report adds up and the agent-era numbers follow the fixture", () => {
   // 4 runs on the 3 known PRs plus 25 cleanup runs whose PRs are outside the window, each counted as its own PR
   assert.ok(Math.abs(r.prs.runsPerPr - 29 / 28) < 1e-9);
   assert.equal(r.cascade.pushes, 30);
-  assert.equal(r.cascade.runsPerPush, 3);
-  assert.equal(r.cascade.minutesPerPush, 8 + 8 + 1);
+  assert.equal(r.cascade.runsPerPush, 4);
+  assert.equal(r.cascade.minutesPerPush, 8 + 8 + 1 + 6);
   assert.equal(r.byWorkflow["Debt report"].runs, 30);
   assert.equal(r.byWorkflow["Debt report"].perRun, 8);
   const sum = Object.values(r.byWorkflow).reduce((s, b) => s + b.minutes, 0);
@@ -45,6 +45,7 @@ test("the three rules fire on the fixture, the per-merge report first", () => {
   const r = buildReport(ds, { days: 7 });
   const fs = findings(r, ds.records);
   assert.deepEqual(fs.map((f) => f.rule), ["per-merge-heavy-workflow", "dispatch-fan-out", "closed-pr-cleanup-without-paths"]);
+  assert.ok(!fs.some((f) => f.workflow === "web-prod-images"), "an image build per merge is by design, not a finding");
   const debt = fs[0];
   assert.equal(debt.workflow, "Debt report");
   // 30 runs in 7 days -> ~129 runs/month of 8 min = 1029 min; nightly keeps 30 of them: saves 1 - 30/129

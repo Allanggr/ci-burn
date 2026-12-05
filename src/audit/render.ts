@@ -5,6 +5,7 @@ import type { Finding } from "./findings.ts";
 const n0 = (x: number) => Math.round(x).toLocaleString("en-US");
 const n1 = (x: number) => (Math.round(x * 10) / 10).toFixed(1);
 const usd = (x: number) => `$${(Math.round(x * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const rate = (x: number) => `$${x.toFixed(3)}`;
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
 type Row = (string | number)[];
@@ -59,7 +60,7 @@ export function renderReport(r: Report, format: "text" | "markdown", top = 15): 
   out.push(h("By event"));
   out.push(table(["event", "runs", "billed min", "cost", "share"], Object.entries(r.byEvent).sort((a, b) => b[1].cost - a[1].cost).map(([k, b]) => [k, n0(b.runs), n0(b.minutes), usd(b.cost), pct(r.total.cost ? b.cost / r.total.cost : 0)]), md));
   out.push(h("By runner"));
-  out.push(table(["label", "rate/min", "billed min", "cost", "share"], Object.entries(r.byRunner).sort((a, b) => b[1].cost - a[1].cost).map(([k, b]) => [k, b.known ? usd(b.rate) : "unpriced", n0(b.minutes), usd(b.cost), pct(r.total.cost ? b.cost / r.total.cost : 0)]), md));
+  out.push(table(["label", "rate/min", "billed min", "cost", "share"], Object.entries(r.byRunner).sort((a, b) => b[1].cost - a[1].cost).map(([k, b]) => [k, b.known ? rate(b.rate) : "unpriced", n0(b.minutes), usd(b.cost), pct(r.total.cost ? b.cost / r.total.cost : 0)]), md));
   out.push(h(`Top ${top} workflows`));
   out.push(table(["workflow", "runs", "min/run", "billed min", "cost", "share", "cost/30d"], Object.entries(r.byWorkflow).sort((a, b) => b[1].cost - a[1].cost).slice(0, top).map(([k, b]) => [k, n0(b.runs), n1(b.perRun), n0(b.minutes), usd(b.cost), pct(r.total.cost ? b.cost / r.total.cost : 0), usd(b.cost * s)]), md));
   out.push(h(`Top ${top} jobs`));

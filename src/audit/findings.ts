@@ -14,6 +14,8 @@ export type Finding = {
 };
 
 const REPORT_WORDS = /report|audit|census|debt|coverage|metrics|lint|scan|stats|inventory/i;
+/** A workflow whose name says it ships something: never proposed for a schedule, whatever its cost. */
+const DEPLOY_WORDS = /image|deploy|apply|publish|release|build|cache|push|promote|rollout|sync|mirror|migrat/i;
 const CLEANUP_WORDS = /clean|close|delete|drop|teardown|purge|prune/i;
 
 export function findings(report: Report, recs: RunRecord[]): Finding[] {
@@ -25,6 +27,7 @@ export function findings(report: Report, recs: RunRecord[]): Finding[] {
   //    A workflow that also runs on pull requests is the gate and its push run is the safety net: never proposed.
   for (const [wf, b] of Object.entries(report.byWorkflow)) {
     if (recs.some((r) => r.run.name === wf && (r.run.event === "pull_request" || r.run.event === "merge_group"))) continue;
+    if (DEPLOY_WORDS.test(wf)) continue; // an image build or an apply runs per merge by design
     const pushRuns = recs.filter((r) => r.run.name === wf && r.run.event === "push" && r.run.head_branch === report.defaultBranch);
     if (pushRuns.length < 20 / scale) continue; // fewer than 20 a month: not worth it
     const minutes = pushRuns.reduce((s, r) => s + runMinutes(r), 0);

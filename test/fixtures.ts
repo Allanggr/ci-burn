@@ -42,6 +42,8 @@ export function fixture(): Dataset {
     records.push(run("Debt report", "push", "main", sha, at, [job("measure", 3, at), job("dead-code", 4, at), job("report", 1, at)]));
     records.push(run("cache-prune", "workflow_run", "main", sha, at + 300_000, [job("prune", 0.3, at + 300_000)]));
   }
+  // 30 prod image builds on main, 6 min each: per merge by design, never a schedule finding
+  for (let i = 0; i < 30; i++) { const at = t0 + i * 3600_000; records.push(run("web-prod-images", "push", "main", `m${i}`, at, [job("build", 6, at)])); }
   // 25 closed-PR cleanups of 0.5 min
   for (let i = 0; i < 25; i++) records.push(run("pr-cleanup", "pull_request", `x/${i}`, `x${i}`, t0 + i * 60_000, [job("drop", 0.5, t0)], { pull_requests: [] }));
   // dispatch fan-out: 24 dispatches of staging-apply, in bursts of 4 within 2 minutes
