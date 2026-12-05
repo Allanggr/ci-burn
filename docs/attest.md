@@ -69,8 +69,7 @@ checks:
 In the pull request workflow, before the step that decides which jobs run:
 
 ```yaml
-- uses: Allanggr/ci-burn/actions/verify@<commit>
+- uses: Allanggr/ci-burn/actions/verify@<commit>   # built from source at that commit in the job, no npm install scripts
   id: attested
-  with: { ref: <the same commit> }   # built from source in the job, no npm install scripts
 # steps.attested.outputs.attested is {"page_studio":"<hash>"} when the attestation holds
 ```

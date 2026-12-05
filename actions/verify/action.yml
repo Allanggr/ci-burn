@@ -5,8 +5,9 @@ description: >-
   filters that may be skipped. Never fails the job: no attestation means an empty object.
 inputs:
   ref:
-    description: The commit or tag of Allanggr/ci-burn to build and run (pin a commit)
-    required: true
+    description: The commit or tag of Allanggr/ci-burn to build and run; defaults to the ref this action was called with (`uses: Allanggr/ci-burn/actions/verify@<commit>`), so the pin is written once
+    required: false
+    default: ${{ github.action_ref }}
   base:
     description: The base branch the pull request merges into (fetched here)
     required: false
