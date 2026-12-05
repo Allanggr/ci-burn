@@ -45,6 +45,12 @@ const r = await attest({ repoRoot: work, base: "origin/main", githubToken: null,
 must(r.attested.length === 1 && r.refCommit, "attest signed with Sigstore and published the ref");
 
 const ok = await verifyAttestation({ repoRoot: work, base: "origin/main" });
+if (ok.identity !== identity) {
+  const refc0 = sh(work, `git rev-parse refs/ci-burn/attest/${sh(work, "git rev-parse HEAD")}`);
+  const b = JSON.parse(sh(work, `git show ${refc0}:payload.sigstore.json`));
+  console.log("bundle mediaType:", b.mediaType, "keys:", Object.keys(b), "verificationMaterial keys:", Object.keys(b.verificationMaterial ?? {}), "tlog:", JSON.stringify(b.verificationMaterial?.tlogEntries?.map((e: Record<string, unknown>) => ({ ...e, canonicalizedBody: "…", inclusionProof: e.inclusionProof ? "yes" : "no" }))));
+  console.log("rejected:", ok.rejected.join(" | "));
+}
 must(ok.identity === identity, `verify accepted the workflow identity ${identity}`);
 must(Object.keys(ok.attested).join() === "web", "verify accepted the web filter");
 
