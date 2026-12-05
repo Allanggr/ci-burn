@@ -75,6 +75,12 @@ export class GitHub {
     }
   }
 
+  /** Calls left in this hour's core quota and the minutes until it resets. Free: does not count. */
+  async rateLimit(): Promise<{ remaining: number; resetInMinutes: number }> {
+    const { data } = await this.json<{ resources: { core: { remaining: number; reset: number } } }>("/rate_limit");
+    return { remaining: data.resources.core.remaining, resetInMinutes: Math.max(0, Math.ceil((data.resources.core.reset * 1000 - Date.now()) / 60_000)) };
+  }
+
   async repo(owner: string, repo: string): Promise<{ default_branch: string; private: boolean }> {
     return (await this.json<{ default_branch: string; private: boolean }>(`/repos/${owner}/${repo}`)).data;
   }

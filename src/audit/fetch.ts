@@ -63,7 +63,10 @@ export async function fetchDataset(
 
   // Jobs: one call per run (more over 100 jobs), skipping cached complete runs.
   const need = [...runs.values()].filter((r) => !cache.getRun(r.id));
-  const estimate = `${need.length} runs to fetch jobs for (${runs.size - need.length} cached); about ${need.length} API calls, ${Math.ceil(need.length / 5000 * 60)} min at 5,000 calls/hour`;
+  const limit = await gh.rateLimit();
+  const over = Math.max(0, need.length - limit.remaining);
+  const estimate = `${need.length} runs to fetch jobs for (${runs.size - need.length} cached); about ${need.length} API calls; ` +
+    `${limit.remaining} calls left this hour` + (over > 0 ? `, so about ${Math.ceil(over / 5000)} hour-long wait(s) (first reset in ${limit.resetInMinutes} min)` : "");
   log(estimate);
   if (opts.confirm && need.length > 500 && !(await opts.confirm(estimate))) throw new Error("aborted");
   let done = 0;
