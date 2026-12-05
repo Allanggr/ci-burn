@@ -5,7 +5,9 @@ description: >-
   filters that may be skipped. Never fails the job: no attestation means an empty object.
 inputs:
   ref:
-    description: The commit or tag of Allanggr/ci-burn to build and run; defaults to the ref this action was called with (`uses: Allanggr/ci-burn/actions/verify@<commit>`), so the pin is written once
+    description: >-
+      The commit or tag of Allanggr/ci-burn to build and run. Defaults to the ref this action was
+      called with (the commit after the @ in `uses`), so the pin is written once.
     required: false
     default: ${{ github.action_ref }}
   base:
@@ -17,7 +19,9 @@ inputs:
     required: false
     default: ${{ github.event.pull_request.head.sha }}
   status-creator:
-    description: github-token mode only, the login that posted the ci-burn/attest status (read it with the API before this step)
+    description: >-
+      github-token mode only. The login that posted the ci-burn/attest status; read it with the API
+      before this step.
     required: false
     default: ''
   tool-path:

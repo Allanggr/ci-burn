@@ -35,3 +35,18 @@ jobs:
       - uses: sigstore/cosign-installer@v3
       - run: npm ci
       - run: node --experimental-strip-types scripts/e2e-sigstore.ts
+  # The composite action loads and runs: GitHub parses action.yml at job setup, where a YAML slip
+  # reds the caller's job before continue-on-error can help (core PR 3898, 2026-12-05). This
+  # repository has no .ci-burn.yml, so verify answers "not attested" and the output is {}.
+  verify-action:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./actions/verify
+        id: attested
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - run: |
+          test "${{ steps.attested.outputs.attested }}" = "{}" || { echo "expected {}, got: ${{ steps.attested.outputs.attested }}"; exit 1; }
