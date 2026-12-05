@@ -68,8 +68,8 @@ checks:
 In the pull request workflow, before the step that decides which jobs run:
 
 ```yaml
-- uses: Allanggr/ci-burn/actions/verify@v0.2
+- uses: Allanggr/ci-burn/actions/verify@<commit>
   id: attested
-  with: { version: '0.2.0' }
+  with: { ref: <the same commit> }   # built from source in the job, no npm install scripts
 # steps.attested.outputs.attested is {"page_studio":"<hash>"} when the attestation holds
 ```
