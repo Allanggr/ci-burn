@@ -131,6 +131,14 @@ test("attest publishes a ref the verifier accepts; every tamper case is rejected
   assert.match(rej.rejected.join("\n"), /commands differ from the base/);
   sh(work, "git reset -q --hard HEAD~1");
 
+  // the base revokes the identity after the attestation: refused at the next run, no rebase needed
+  sh(work, `git checkout -q main && sed -i.bak 's/identities: \\[alice\\]/identities: [carol]/' .ci-burn.yml && rm -f .ci-burn.yml.bak && git commit -qam revoke && git push -q origin main && git checkout -q feat`);
+  const revoked = await verifyAttestation({ repoRoot: work, base: "origin/main", statusCreator: "alice", log });
+  assert.deepEqual(revoked.attested, {});
+  assert.match(revoked.rejected[0], /not a listed identity/);
+  sh(work, `git checkout -q main && git reset -q --hard HEAD~1 && git push -q --force origin main && git checkout -q feat`);
+  assert.deepEqual(Object.keys((await verifyAttestation({ repoRoot: work, base: "origin/main", statusCreator: "alice", log })).attested), ["web"], "restored");
+
   // a new commit without a new attestation: no ref for that head
   sh(work, "echo four >> apps/web/a.txt && git commit -qam four");
   const none = await verifyAttestation({ repoRoot: work, base: "origin/main", statusCreator: "alice", log });

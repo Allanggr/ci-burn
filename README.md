@@ -65,7 +65,7 @@ ci-burn verify            # in the PR's CI: prints {filter: hash} for the attest
 inside the `image:` you name), signs the result with Sigstore (keyless, your GitHub login; needs
 `cosign`), and publishes it as the git ref `refs/ci-burn/attest/<head sha>` plus a commit status.
 `ci-burn verify`, one minute in the PR's first job with a read-only token, reads `.ci-burn.yml`
-**at the base commit**, checks the signature against its identity list, the head, the age, the
+**at the base branch's tip**, checks the signature against its identity list, the head, the age, the
 commands and the exact patch hash, and outputs the filters that hold; your gating step turns them
 off, their jobs read as skipped, the gate passes them as it passes a paths-filter skip. The default
 branch always runs everything. Trust equals the author's, made explicit: the same trust a

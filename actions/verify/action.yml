@@ -1,7 +1,7 @@
 name: ci-burn verify
 description: >-
   Reads the local attestation of this pull request's head (refs/ci-burn/attest/<sha>), checks its
-  signature against .ci-burn.yml at the base commit and recomputes every patch hash. Outputs the
+  signature against .ci-burn.yml at the base branch's tip and recomputes every patch hash. Outputs the
   filters that may be skipped. Never fails the job: no attestation means an empty object.
 inputs:
   ref:

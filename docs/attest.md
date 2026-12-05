@@ -18,7 +18,8 @@ stand for the pull request's heavy jobs.
    `payload.json` and `payload.sigstore.json` to `refs/ci-burn/attest/<head sha>` and posts the
    commit status `ci-burn/attest`.
 3. **`ci-burn verify`** (the pull request's first job, read-only token): reads `.ci-burn.yml`
-   **at the base commit** (the pull request cannot add an identity or weaken a check), fetches the
+   **at the base branch's tip** (the pull request cannot add an identity or weaken a check, and a
+   revocation on the base reaches every open PR at its next run), fetches the
    ref, verifies the bundle against the issuer and the identity list, checks the head, the age,
    each filter's commands hash and patch hash, and outputs `{filter: hash}` for what holds. Any
    doubt is "not attested": the jobs run as before.

@@ -1,6 +1,7 @@
 // `ci-burn verify`: in the pull request's CI, with a read-only token and no secrets. Reads the
-// attestation ref for the head, checks the signature against the manifest AT THE BASE COMMIT
-// (the pull request cannot weaken the checks or add an identity), recomputes every hash, and
+// attestation ref for the head, checks the signature against the manifest AT THE BASE BRANCH'S TIP
+// (the pull request cannot weaken the checks or add an identity, and a revocation on the base
+// reaches every open PR at its next run), recomputes every hash, and
 // prints the filters that may be skipped. Any doubt means "not attested": the jobs run.
 import { verify as sigstoreVerify, type Bundle } from "sigstore";
 import { fetchRef, REF_PREFIX } from "../attest/publish.ts";
@@ -47,10 +48,13 @@ export async function verifyAttestation(opts: VerifyOptions): Promise<VerifyResu
   const none = (why: string): VerifyResult => { log(`not attested: ${why}`); return { attested: {}, rejected: [why], identity: null }; };
 
   const base = mergeBase(root, opts.base, head);
-  const manifestText = show(root, base, MANIFEST_FILE);
-  if (!manifestText) return none(`${MANIFEST_FILE} is not on the base commit ${base.slice(0, 12)}`);
+  // The manifest comes from the TIP of the base branch, not the merge-base: the PR cannot change it
+  // for itself either way, and a revoked identity or a tightened check takes effect on every open
+  // PR at its next run, not only on PRs rebased after the change. The hashes use the merge-base.
+  const manifestText = show(root, opts.base, MANIFEST_FILE);
+  if (!manifestText) return none(`${MANIFEST_FILE} is not on ${opts.base}`);
   let manifest: Manifest;
-  try { manifest = parseManifest(manifestText); } catch (e) { return none(`${MANIFEST_FILE} at the base: ${e instanceof Error ? e.message : String(e)}`); }
+  try { manifest = parseManifest(manifestText); } catch (e) { return none(`${MANIFEST_FILE} on ${opts.base}: ${e instanceof Error ? e.message : String(e)}`); }
 
   const refCommit = fetchRef(root, head, opts.remote);
   if (!refCommit) return none(`no ${REF_PREFIX}${head} on the remote`);
