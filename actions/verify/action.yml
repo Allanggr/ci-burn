@@ -1,0 +1,48 @@
+name: ci-burn verify
+description: >-
+  Reads the local attestation of this pull request's head (refs/ci-burn/attest/<sha>), checks its
+  signature against .ci-burn.yml at the base commit and recomputes every patch hash. Outputs the
+  filters that may be skipped. Never fails the job: no attestation means an empty object.
+inputs:
+  version:
+    description: The ci-burn version to run (an npm version, or a git ref of Allanggr/ci-burn with `github:`)
+    required: false
+    default: latest
+  base:
+    description: The base ref the pull request merges into (fetched here)
+    required: false
+    default: ${{ github.base_ref }}
+  head:
+    description: The pull request's head sha (not the merge commit)
+    required: false
+    default: ${{ github.event.pull_request.head.sha }}
+  status-creator:
+    description: github-token mode only, the login that posted the ci-burn/attest status (read it with the API before this step)
+    required: false
+    default: ''
+outputs:
+  attested:
+    description: JSON object filter -> patch hash of the filters whose attestation holds
+    value: ${{ steps.verify.outputs.attested }}
+runs:
+  using: composite
+  steps:
+    - name: Fetch the base and the head
+      shell: bash
+      env:
+        BASE: ${{ inputs.base }}
+        HEAD: ${{ inputs.head }}
+      run: |
+        git fetch --quiet --no-tags origin "+refs/heads/$BASE:refs/remotes/origin/$BASE" "$HEAD"
+    - name: Verify
+      id: verify
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        BASE: ${{ inputs.base }}
+        HEAD: ${{ inputs.head }}
+        CREATOR: ${{ inputs.status-creator }}
+      run: |
+        args=(verify --base "origin/$BASE" --head "$HEAD" --format github-output)
+        [ -n "$CREATOR" ] && args+=(--status-creator "$CREATOR")
+        npx --yes "ci-burn@$VERSION" "${args[@]}" || echo 'attested={}' >> "$GITHUB_OUTPUT"

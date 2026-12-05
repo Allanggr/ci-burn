@@ -3,7 +3,8 @@
 **Prove you ran it.** A CI cost audit for GitHub Actions, built for teams whose coding agents open
 fifty pull requests a day, and a control that lets a local run count as the pull request's check.
 
-Status: v0.1, the audit. The attested local run (`ci-burn attest` / `ci-burn verify`) is in progress.
+Status: v0.2. The audit, and the attested local run (`ci-burn attest` / `ci-burn verify`) with
+the composite action `actions/verify`. Piloting on one private monorepo.
 
 ## Why
 
@@ -53,14 +54,23 @@ Prices are GitHub's list prices read from the runner pricing page on 2026-12-05 
 overrides, and prices unknown labels). Numbers are per-job round-ups from the jobs API, the same
 way GitHub counts; they are not your invoice.
 
-## The control (in progress)
+## The control: attested local runs
 
-`ci-burn attest` runs the checks your `.ci-burn.yml` maps to each paths filter, signs the result
-with Sigstore (keyless, your GitHub login), publishes it as a git ref and a commit status.
-`ci-burn verify`, one minute in the PR's `changes` job, checks the signature, the identity
-allowlist, the exact patch hash and the commands, and turns those filters off; their jobs read as
-skipped and the gate passes them. The default branch always runs everything. Trust equals the
-author's, made explicit: the same trust a repository with zero required approvals already grants.
+```bash
+ci-burn attest            # on your branch: runs the checks of the filters you touched, signs, publishes
+ci-burn verify            # in the PR's CI: prints {filter: hash} for the attestations that hold
+```
+
+`ci-burn attest` runs the checks your `.ci-burn.yml` maps to each paths filter (on the host, or
+inside the `image:` you name), signs the result with Sigstore (keyless, your GitHub login; needs
+`cosign`), and publishes it as the git ref `refs/ci-burn/attest/<head sha>` plus a commit status.
+`ci-burn verify`, one minute in the PR's first job with a read-only token, reads `.ci-burn.yml`
+**at the base commit**, checks the signature against its identity list, the head, the age, the
+commands and the exact patch hash, and outputs the filters that hold; your gating step turns them
+off, their jobs read as skipped, the gate passes them as it passes a paths-filter skip. The default
+branch always runs everything. Trust equals the author's, made explicit: the same trust a
+repository with zero required approvals already grants. Details, limits and the manifest format:
+[docs/attest.md](docs/attest.md).
 
 ## Claude Code skill
 

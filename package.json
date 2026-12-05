@@ -1,13 +1,21 @@
 {
   "name": "ci-burn",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Prove you ran it: CI cost audit and attested local runs for teams whose agents open 50 PRs a day",
   "license": "MIT",
   "repository": "github:Allanggr/ci-burn",
   "type": "module",
-  "bin": { "ci-burn": "./dist/cli.js" },
-  "files": ["dist", "recipes", "README.md"],
-  "engines": { "node": ">=22.18" },
+  "bin": {
+    "ci-burn": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "recipes",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "node --test --experimental-strip-types 'test/**/*.test.ts'",
@@ -17,5 +25,9 @@
   "devDependencies": {
     "@types/node": "^22.0.0",
     "typescript": "^5.6.0"
+  },
+  "dependencies": {
+    "sigstore": "^5.0.1",
+    "yaml": "^2.9.1"
   }
 }
