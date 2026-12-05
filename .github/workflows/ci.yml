@@ -20,3 +20,33 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+  # The real thing: cosign signs with this job's OIDC token, the sigstore library verifies, and
+  # the tamper cases are refused. Needs the network (Fulcio, Rekor, TUF).
+  attest-e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - uses: sigstore/cosign-installer@v3
+      - run: npm ci
+      - run: node --experimental-strip-types scripts/e2e-sigstore.ts
+  # The composite action loads and runs: GitHub parses action.yml at job setup, where a YAML slip
+  # reds the caller's job before continue-on-error can help (core PR 3898, 2026-12-05). This
+  # repository has no .ci-burn.yml, so verify answers "not attested" and the output is {}.
+  verify-action:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./actions/verify
+        id: attested
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - run: |
+          test "${{ steps.attested.outputs.attested }}" = "{}" || { echo "expected {}, got: ${{ steps.attested.outputs.attested }}"; exit 1; }

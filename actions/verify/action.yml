@@ -1,0 +1,67 @@
+name: ci-burn verify
+description: >-
+  Reads the local attestation of this pull request's head (refs/ci-burn/attest/<sha>), checks its
+  signature against .ci-burn.yml at the base branch's tip and recomputes every patch hash. Outputs the
+  filters that may be skipped. Never fails the job: no attestation means an empty object.
+inputs:
+  ref:
+    description: >-
+      The commit or tag of Allanggr/ci-burn to build and run. Defaults to the ref this action was
+      called with (the commit after the @ in `uses`), so the pin is written once.
+    required: false
+    default: ${{ github.action_ref }}
+  base:
+    description: The base branch the pull request merges into (fetched here)
+    required: false
+    default: ${{ github.base_ref }}
+  head:
+    description: The pull request's head sha (not the merge commit)
+    required: false
+    default: ${{ github.event.pull_request.head.sha }}
+  status-creator:
+    description: >-
+      github-token mode only. The login that posted the ci-burn/attest status; read it with the API
+      before this step.
+    required: false
+    default: ''
+  tool-path:
+    description: Where ci-burn is checked out and built, inside the workspace
+    required: false
+    default: .ci-burn-tool
+outputs:
+  attested:
+    description: JSON object filter -> patch hash of the filters whose attestation holds
+    value: ${{ steps.verify.outputs.attested }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v4
+      with:
+        repository: Allanggr/ci-burn
+        ref: ${{ inputs.ref }}
+        path: ${{ inputs.tool-path }}
+        persist-credentials: false
+    - name: Build ci-burn (no install scripts; typescript alone)
+      shell: bash
+      working-directory: ${{ inputs.tool-path }}
+      run: npm ci --ignore-scripts --silent && npm run build --silent
+    - name: Fetch the base and the head
+      shell: bash
+      env:
+        BASE: ${{ inputs.base }}
+        HEAD: ${{ inputs.head }}
+      run: |
+        git fetch --quiet --no-tags origin "+refs/heads/$BASE:refs/remotes/origin/$BASE" "$HEAD"
+    - name: Verify
+      id: verify
+      shell: bash
+      env:
+        TOOL: ${{ inputs.tool-path }}
+        BASE: ${{ inputs.base }}
+        HEAD: ${{ inputs.head }}
+        CREATOR: ${{ inputs.status-creator }}
+      run: |
+        args=(verify --base "origin/$BASE" --head "$HEAD" --format github-output)
+        [ -n "$CREATOR" ] && args+=(--status-creator "$CREATOR")
+        node "$TOOL/dist/cli.js" "${args[@]}" || echo 'attested={}' >> "$GITHUB_OUTPUT"
+        rm -rf "$TOOL"

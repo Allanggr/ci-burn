@@ -10,12 +10,24 @@ import { fetchDataset, windowOf } from "./audit/fetch.ts";
 import { buildReport } from "./audit/metrics.ts";
 import { findings } from "./audit/findings.ts";
 import { renderFindings, renderReport } from "./audit/render.ts";
+import { attest } from "./attest/attest.ts";
+import { verifyAttestation } from "./verify/verify.ts";
+import { appendFileSync } from "node:fs";
 
 const HELP = `ci-burn — CI cost audit and attested local runs
 
   ci-burn report   <owner/repo> [--days 7] [--format text|markdown|json] [--rate label=usd ...] [--integration br1,br2] [--top 15] [--yes]
   ci-burn findings <owner/repo> [--days 7] [--format text|markdown|json]
   ci-burn fetch    <owner/repo> [--days 7] [--yes]
+
+  ci-burn attest   [--base origin/main] [--only filter,filter] [--no-status] [--dry-run]
+  ci-burn verify   [--base origin/main] [--head <sha>] [--status-creator <login>] [--format json|github-output]
+
+attest: runs the checks of .ci-burn.yml for the filters this branch touches, signs the result
+(Sigstore, through cosign) and publishes it as refs/ci-burn/attest/<head sha> plus a commit status.
+verify: in the pull request's CI; prints the filters whose attestation holds, as JSON, or writes
+\`attested=<json>\` to $GITHUB_OUTPUT with --format github-output. Never fails the job: no
+attestation means an empty object and the jobs run.
 
 Token: GITHUB_TOKEN or GH_TOKEN, else \`gh auth token\`. Needs actions:read and pull_requests:read on the repository.
 Cache: finished runs are cached under ~/Library/Caches/ci-burn (macOS) or $XDG_CACHE_HOME/ci-burn; a second report over the same days is free.
@@ -34,10 +46,33 @@ async function main(argv: string[]): Promise<number> {
       yes: { type: "boolean", default: false },
       quiet: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
+      base: { type: "string", default: "origin/main" },
+      head: { type: "string" },
+      only: { type: "string" },
+      "no-status": { type: "boolean", default: false },
+      "dry-run": { type: "boolean", default: false },
+      "status-creator": { type: "string" },
     },
   });
   const [command, target] = positionals;
-  if (values.help || !command || !["report", "findings", "fetch"].includes(command)) { process.stdout.write(HELP); return command ? 2 : 0; }
+  if (values.help || !command || !["report", "findings", "fetch", "attest", "verify"].includes(command)) { process.stdout.write(HELP); return command ? 2 : 0; }
+  const quietLog = values.quiet ? () => {} : (s: string) => process.stderr.write(`ci-burn: ${s}\n`);
+  if (command === "attest") {
+    let token: string | null = null;
+    if (!values["no-status"]) { try { token = githubToken(); } catch { quietLog("no GitHub token: the commit status is skipped"); } }
+    const r = await attest({ repoRoot: process.cwd(), base: values.base, only: values.only?.split(",").filter(Boolean), githubToken: token, dryRun: values["dry-run"], identityToken: process.env.SIGSTORE_ID_TOKEN, log: quietLog });
+    process.stdout.write(`attested: ${r.attested.join(", ") || "nothing"}\n`);
+    if (r.skippedNoCheck.length) process.stdout.write(`no check in .ci-burn.yml, CI runs them: ${r.skippedNoCheck.join(", ")}\n`);
+    if (r.stillInCi.length) process.stdout.write(`left to CI: ${r.stillInCi.join(", ")}\n`);
+    return 0;
+  }
+  if (command === "verify") {
+    const r = await verifyAttestation({ repoRoot: process.cwd(), base: values.base, head: values.head, statusCreator: values["status-creator"] ?? null, log: quietLog });
+    const json = JSON.stringify(r.attested);
+    if (values.format === "github-output" && process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `attested=${json}\n`);
+    else process.stdout.write(json + "\n");
+    return 0;
+  }
   if (!target || !/^[^/]+\/[^/]+$/.test(target)) { process.stderr.write("usage: ci-burn <command> owner/repo\n"); return 2; }
   const [owner, repo] = target.split("/");
   const days = Number(values.days);
