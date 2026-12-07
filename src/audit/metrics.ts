@@ -30,6 +30,7 @@ export type Report = {
   largerRunnerJobs: JobLine[];
   attestable: { minutes: number; cost: number; share: number };
   truncatedDays: Dataset["truncatedDays"];
+  unreadable: Dataset["unreadable"];
   scale: number; // factor to 30 days
 };
 
@@ -186,7 +187,7 @@ export function buildReport(ds: Dataset, opts: { rates?: Record<string, number>;
 
   return {
     owner: ds.owner, repo: ds.repo, since: ds.since, days, defaultBranch: ds.defaultBranch, total, byWorkflow, byEvent, byBranchClass, byRunner,
-    topJobs: topJobs.map(strip), prs, byAuthor, cascade, dispatchPerWorkflow, alwaysOn, repeatedTrees, largerRunnerJobs, attestable, truncatedDays: ds.truncatedDays, scale,
+    topJobs: topJobs.map(strip), prs, byAuthor, cascade, dispatchPerWorkflow, alwaysOn, repeatedTrees, largerRunnerJobs, attestable, truncatedDays: ds.truncatedDays, unreadable: ds.unreadable ?? [], scale,
   };
 }
 

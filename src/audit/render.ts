@@ -29,6 +29,7 @@ export function renderReport(r: Report, format: "text" | "markdown", top = 15): 
   out.push(md ? `# ci-burn: ${r.owner}/${r.repo}` : `ci-burn · ${r.owner}/${r.repo}`);
   out.push(`${Math.round(r.days)} days since ${r.since.slice(0, 10)} · ${n0(r.total.runs)} runs · ${n0(r.total.jobs)} billed jobs · default branch ${r.defaultBranch}`);
   if (r.truncatedDays.length) out.push(`WARNING: ${r.truncatedDays.length} (workflow, day) listings hit GitHub's 1,000-run cap; totals are a floor.`);
+  if (r.unreadable.length) out.push(`WARNING: ${r.unreadable.length} run(s) left out, GitHub did not return their jobs (first: ${r.unreadable[0].name} ${r.unreadable[0].id}); totals are a floor.`);
   out.push(h("Total"));
   out.push(table(["", "this window", "per 30 days"], [
     ["billed minutes", n0(r.total.minutes), n0(r.total.minutes * s)],

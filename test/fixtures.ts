@@ -51,5 +51,5 @@ export function fixture(): Dataset {
     const at = t0 + Math.floor(i / 4) * 3600_000 + (i % 4) * 30_000;
     records.push(run("staging-apply", "workflow_dispatch", "staging", `s${Math.floor(i / 4)}`, at, [job("apply", 2.5, at)]));
   }
-  return { owner: "acme", repo: "widgets", defaultBranch: "main", since: iso(t0 - 86_400_000), records, pulls, truncatedDays: [], calls: 0 };
+  return { owner: "acme", repo: "widgets", defaultBranch: "main", since: iso(t0 - 86_400_000), records, pulls, truncatedDays: [], unreadable: [], calls: 0 };
 }
