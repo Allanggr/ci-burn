@@ -56,7 +56,8 @@ export class GitHub {
         continue;
       }
       if (res.status >= 500 && attempt < 5) {
-        await new Promise((r) => setTimeout(r, 2_000 * (attempt + 1)));
+        // GitHub answers 502 or 504 now and then on a single run's jobs; back off up to half a minute.
+        await new Promise((r) => setTimeout(r, Math.min(30_000, 3_000 * 2 ** attempt)));
         continue;
       }
       throw new Error(`GitHub ${res.status} for ${url.pathname}: ${(await res.text()).slice(0, 200)}`);

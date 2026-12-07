@@ -13,6 +13,8 @@ export type Dataset = {
   records: RunRecord[];
   pulls: Pull[];
   truncatedDays: { workflow: string; day: string }[];
+  /** Runs whose jobs GitHub would not return after the retries; they are left out of every number. */
+  unreadable: { id: number; name: string; error: string }[];
   calls: number;
 };
 
@@ -71,11 +73,20 @@ export async function fetchDataset(
   if (opts.confirm && need.length > 500 && !(await opts.confirm(estimate))) throw new Error("aborted");
   let done = 0;
   const inMemory = new Map<number, RunRecord>(); // runs still in progress: never cached
+  const unreadable: Dataset["unreadable"] = [];
   await pool(need, opts.concurrency ?? 8, async (r) => {
-    const jobs = await gh.jobs(owner, repo, r.id);
-    const rec: RunRecord = { run: r, jobs };
-    if (r.status === "completed") cache.putRun(rec);
-    else inMemory.set(r.id, rec);
+    try {
+      const jobs = await gh.jobs(owner, repo, r.id);
+      const rec: RunRecord = { run: r, jobs };
+      if (r.status === "completed") cache.putRun(rec);
+      else inMemory.set(r.id, rec);
+    } catch (e) {
+      // One run GitHub will not serve must not cost the report: it is counted and named, not fetched.
+      const error = e instanceof Error ? e.message : String(e);
+      if (/rate limit|aborted/i.test(error)) throw e;
+      unreadable.push({ id: r.id, name: r.name, error: error.slice(0, 160) });
+      log(`run ${r.id} (${r.name}) left out: ${error.slice(0, 120)}`);
+    }
     done++;
     if (done % 200 === 0) log(`  ${done}/${need.length} runs`);
   });
@@ -86,5 +97,6 @@ export async function fetchDataset(
   }
   log(`fetching pull requests since ${window.since.toISOString().slice(0, 10)}`);
   const pulls = await gh.pullsSince(owner, repo, window.since.toISOString());
-  return { owner, repo, defaultBranch: meta.default_branch, since: window.since.toISOString(), records, pulls, truncatedDays, calls: gh.calls };
+  if (unreadable.length) log(`${unreadable.length} run(s) left out: GitHub did not return their jobs`);
+  return { owner, repo, defaultBranch: meta.default_branch, since: window.since.toISOString(), records, pulls, truncatedDays, unreadable, calls: gh.calls };
 }
