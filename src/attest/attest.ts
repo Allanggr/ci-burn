@@ -25,8 +25,8 @@ export type AttestOptions = {
 export type AttestResult = { payload: Payload; attested: string[]; skippedNoCheck: string[]; stillInCi: string[]; refCommit: string | null };
 
 /** The filters the branch touches, with their hashes: the common half of attest and verify. */
-export function filterHashes(repoRoot: string, manifest: Manifest, base: string, head: string): { matched: string[]; files: Record<string, Changed[]>; hashes: Record<string, string> } {
-  const filters = loadFilters(repoRoot, manifest);
+export function filterHashes(repoRoot: string, manifest: Manifest, base: string, head: string, filtersRev?: string): { matched: string[]; files: Record<string, Changed[]>; hashes: Record<string, string> } {
+  const filters = loadFilters(repoRoot, manifest, filtersRev);
   const changed = changedFiles(repoRoot, base, head);
   const paths = changed.map((c) => c.path);
   const matched = matchedFilters(filters, paths);
@@ -43,11 +43,13 @@ export function filterHashes(repoRoot: string, manifest: Manifest, base: string,
 export async function attest(opts: AttestOptions): Promise<AttestResult> {
   const log = opts.log ?? ((s: string) => process.stderr.write(`ci-burn: ${s}\n`));
   const root = opts.repoRoot;
-  const manifest = readManifest(root);
+  // The manifest and the filters come from the base branch's tip: what `verify` reads. The branch
+  // may be behind it or change the workflow; neither decides what is attested.
+  const manifest = readManifest(root, opts.base);
   const head = headSha(root);
   const base = mergeBase(root, opts.base, head);
   const slug = opts.repoSlug ?? (() => { const g = githubRepo(remoteUrl(root, opts.remote)); return g ? `${g.owner}/${g.repo}` : "local/local"; })();
-  const { matched, files, hashes } = filterHashes(root, manifest, base, head);
+  const { matched, files, hashes } = filterHashes(root, manifest, base, head, opts.base);
   if (!matched.length) { log("no filter matches this branch's changes: nothing to attest"); }
   const toRun = matched.filter((f) => manifest.checks[f] && (!opts.only || opts.only.includes(f)));
   const skippedNoCheck = matched.filter((f) => !manifest.checks[f]);

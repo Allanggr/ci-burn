@@ -9,7 +9,7 @@ import { commandsHash, parseManifest } from "../src/attest/manifest.ts";
 import { changedFiles, mergeBase, patchHash } from "../src/attest/git.ts";
 import { attest } from "../src/attest/attest.ts";
 import { verifyAttestation } from "../src/verify/verify.ts";
-import { fetchRef } from "../src/attest/publish.ts";
+import { fetchRef, publishRef } from "../src/attest/publish.ts";
 
 const sh = (cwd: string, cmd: string) => execFileSync("sh", ["-c", cmd], { cwd, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@x", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@x" } }).trim();
 
@@ -120,15 +120,23 @@ test("attest publishes a ref the verifier accepts; every tamper case is rejected
   // stale
   assert.deepEqual((await verifyAttestation({ repoRoot: work, base: "origin/main", statusCreator: "alice", now: new Date(Date.now() + 8 * 86_400_000), log })).attested, {});
 
-  // the PR weakens the check: the base's manifest still rules, and the payload's commands hash is the base's, so it passes;
-  // but an attestation made WITH the weaker manifest is rejected
+  // the PR weakens the check in its own tree: attest reads the manifest at the base's tip, so it runs the real
+  // check anyway and the attestation holds; a payload forged with the weaker commands is rejected by verify
   writeFileSync(join(work, ".ci-burn.yml"), MANIFEST.replace('"sh check.sh"', '"true"'));
   sh(work, "git commit -qam weaken");
   const weak = await attest({ repoRoot: work, base: "origin/main", githubToken: null, repoSlug: "acme/widgets", log });
   assert.deepEqual(weak.attested, ["web"]);
-  const rej = await verifyAttestation({ repoRoot: work, base: "origin/main", statusCreator: "alice", log });
-  assert.deepEqual(rej.attested, {});
-  assert.match(rej.rejected.join("\n"), /commands differ from the base/);
+  assert.deepEqual(Object.keys((await verifyAttestation({ repoRoot: work, base: "origin/main", statusCreator: "alice", log })).attested), ["web"]);
+  {
+    const h = sh(work, "git rev-parse HEAD");
+    const refc = sh(work, `git rev-parse refs/ci-burn/attest/${h}`);
+    const forged = JSON.parse(sh(work, `git show ${refc}:payload.json`));
+    forged.filters.web.commands_hash = "f".repeat(64);
+    publishRef(work, h, { "payload.json": JSON.stringify(forged) });
+    const rej = await verifyAttestation({ repoRoot: work, base: "origin/main", statusCreator: "alice", log });
+    assert.deepEqual(rej.attested, {});
+    assert.match(rej.rejected.join("\n"), /commands differ from the base/);
+  }
   sh(work, "git reset -q --hard HEAD~1");
 
   // the base revokes the identity after the attestation: refused at the next run, no rebase needed
@@ -157,4 +165,18 @@ test("a filter the branch touches but the manifest does not cover stays in CI", 
   const r = await attest({ repoRoot: work, base: "origin/main", githubToken: null, repoSlug: "acme/widgets", dryRun: true, log: () => {} });
   assert.deepEqual(r.attested, ["web"]);
   assert.deepEqual(r.skippedNoCheck, ["docs"]);
+});
+
+test("the manifest and the filters come from the base branch's tip, not from the author's branch", async () => {
+  const { work } = repo();
+  const log = () => {};
+  // the branch deletes the manifest and rewrites the workflow's filters: attest still uses main's
+  sh(work, "git rm -q .ci-burn.yml && git commit -qm 'drop manifest'");
+  writeFileSync(join(work, ".github/workflows/ci.yml"), WORKFLOW.replace("web: ['apps/web/**', 'packages/ui/**', '.github/workflows/ci.yml']", "web: ['nothing/**']"));
+  sh(work, "git commit -qam 'rewrite filters'");
+  const r = await attest({ repoRoot: work, base: "origin/main", githubToken: null, repoSlug: "acme/widgets", dryRun: true, log });
+  assert.deepEqual(r.attested, ["web"], "main's filters match the branch's apps/web change");
+  // a base without a manifest says so
+  sh(work, "git checkout -q main && git rm -q .ci-burn.yml && git commit -qm 'no manifest on main' && git push -q origin main && git checkout -q feat");
+  await assert.rejects(attest({ repoRoot: work, base: "origin/main", githubToken: null, repoSlug: "acme/widgets", dryRun: true, log }), /not on origin\/main/);
 });

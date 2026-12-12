@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { parse } from "yaml";
 import { matchesAny } from "./glob.ts";
+import { show } from "./git.ts";
 
 export type Filters = Record<string, string[]>;
 
@@ -25,12 +26,20 @@ export function filtersFromWorkflow(workflowText: string, jobId: string): Filter
   return out;
 }
 
-export function loadFilters(repoRoot: string, spec: { filters?: Filters; filters_from?: string }): Filters {
+/**
+ * The filters, from the manifest or from the workflow `filters_from` names. `rev` is the revision
+ * the workflow is read at: the base branch's tip, the same place the manifest comes from, so the
+ * author's branch (which may be behind it, or change the workflow) never decides its own filters.
+ * Without `rev`, the working tree.
+ */
+export function loadFilters(repoRoot: string, spec: { filters?: Filters; filters_from?: string }, rev?: string): Filters {
   if (spec.filters) return spec.filters;
   if (!spec.filters_from) throw new Error(".ci-burn.yml needs `filters` or `filters_from`");
   const [file, job] = spec.filters_from.split("#");
   if (!job) throw new Error("filters_from must be <workflow file>#<job id>");
-  return filtersFromWorkflow(readFileSync(`${repoRoot}/${file}`, "utf8"), job);
+  const text = rev ? show(repoRoot, rev, file) : readFileSync(`${repoRoot}/${file}`, "utf8");
+  if (text === null) throw new Error(`filters_from: ${file} is not at ${rev}`);
+  return filtersFromWorkflow(text, job);
 }
 
 /** The filters that at least one changed file matches. */
