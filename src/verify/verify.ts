@@ -85,7 +85,7 @@ export async function verifyAttestation(opts: VerifyOptions): Promise<VerifyResu
   log(`signed by ${identity}`);
 
   // The manifest at the base decides the filters and the commands; the payload must match it.
-  const { hashes } = filterHashes(root, manifest, base, head);
+  const { hashes } = filterHashes(root, manifest, base, head, opts.base);
   const attested: Record<string, string> = {};
   for (const [f, a] of Object.entries(payload.filters ?? {})) {
     const check = manifest.checks[f];

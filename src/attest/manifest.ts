@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { parse } from "yaml";
+import { show } from "./git.ts";
 
 export type Trust = {
   mode: "sigstore" | "github-token";
@@ -48,7 +49,13 @@ export function parseManifest(text: string): Manifest {
   };
 }
 
-export function readManifest(repoRoot: string): Manifest {
+/** The manifest at a revision (the base branch's tip: what the verifier will read), or the working tree's without one. */
+export function readManifest(repoRoot: string, rev?: string): Manifest {
+  if (rev) {
+    const text = show(repoRoot, rev, MANIFEST_FILE);
+    if (text === null) throw new Error(`${MANIFEST_FILE} is not on ${rev}: the base branch has no attestation manifest`);
+    return parseManifest(text);
+  }
   const p = `${repoRoot}/${MANIFEST_FILE}`;
   if (!existsSync(p)) throw new Error(`${MANIFEST_FILE} not found at the repository root`);
   return parseManifest(readFileSync(p, "utf8"));
