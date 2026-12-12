@@ -20,11 +20,13 @@ const HELP = `ci-burn — CI cost audit and attested local runs
   ci-burn findings <owner/repo> [--days 7] [--format text|markdown|json]
   ci-burn fetch    <owner/repo> [--days 7] [--yes]
 
-  ci-burn attest   [--base origin/main] [--only filter,filter] [--no-status] [--dry-run]
+  ci-burn attest   [--base origin/main] [--only filter,filter] [--no-status] [--dry-run] [--check-only | --sign-only]
   ci-burn verify   [--base origin/main] [--head <sha>] [--status-creator <login>] [--format json|github-output]
 
 attest: runs the checks of .ci-burn.yml for the filters this branch touches, signs the result
 (Sigstore, through cosign) and publishes it as refs/ci-burn/attest/<head sha> plus a commit status.
+--check-only runs and keeps the result; --sign-only signs what was kept (a login that expired, or a
+machine without a browser: run the checks, then sign when you are at the screen).
 verify: in the pull request's CI; prints the filters whose attestation holds, as JSON, or writes
 \`attested=<json>\` to $GITHUB_OUTPUT with --format github-output. Never fails the job: no
 attestation means an empty object and the jobs run.
@@ -51,6 +53,8 @@ async function main(argv: string[]): Promise<number> {
       only: { type: "string" },
       "no-status": { type: "boolean", default: false },
       "dry-run": { type: "boolean", default: false },
+      "check-only": { type: "boolean", default: false },
+      "sign-only": { type: "boolean", default: false },
       "status-creator": { type: "string" },
     },
   });
@@ -60,8 +64,8 @@ async function main(argv: string[]): Promise<number> {
   if (command === "attest") {
     let token: string | null = null;
     if (!values["no-status"]) { try { token = githubToken(); } catch { quietLog("no GitHub token: the commit status is skipped"); } }
-    const r = await attest({ repoRoot: process.cwd(), base: values.base, only: values.only?.split(",").filter(Boolean), githubToken: token, dryRun: values["dry-run"], identityToken: process.env.SIGSTORE_ID_TOKEN, log: quietLog });
-    process.stdout.write(`attested: ${r.attested.join(", ") || "nothing"}\n`);
+    const r = await attest({ repoRoot: process.cwd(), base: values.base, only: values.only?.split(",").filter(Boolean), githubToken: token, dryRun: values["dry-run"], checkOnly: values["check-only"], signOnly: values["sign-only"], identityToken: process.env.SIGSTORE_ID_TOKEN, log: quietLog });
+    process.stdout.write(`${values["check-only"] ? "checks passed, kept for --sign-only" : "attested"}: ${r.attested.join(", ") || "nothing"}\n`);
     if (r.skippedNoCheck.length) process.stdout.write(`no check in .ci-burn.yml, CI runs them: ${r.skippedNoCheck.join(", ")}\n`);
     if (r.stillInCi.length) process.stdout.write(`left to CI: ${r.stillInCi.join(", ")}\n`);
     return 0;
