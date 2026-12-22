@@ -180,3 +180,25 @@ test("the manifest and the filters come from the base branch's tip, not from the
   sh(work, "git checkout -q main && git rm -q .ci-burn.yml && git commit -qm 'no manifest on main' && git push -q origin main && git checkout -q feat");
   await assert.rejects(attest({ repoRoot: work, base: "origin/main", githubToken: null, repoSlug: "acme/widgets", dryRun: true, log }), /not on origin\/main/);
 });
+
+test("--check-only keeps the passing checks; --sign-only publishes them without running again; a new commit invalidates them", async () => {
+  const { work } = repo();
+  const log = () => {};
+  const kept = await attest({ repoRoot: work, base: "origin/main", githubToken: null, repoSlug: "acme/widgets", checkOnly: true, log });
+  assert.deepEqual(kept.attested, ["web"]);
+  assert.equal(kept.refCommit, null);
+  assert.equal(fetchRef(work, sh(work, "git rev-parse HEAD")), null, "nothing published yet");
+  // the check would fail now (ok.txt gone from the tree, uncommitted): sign-only does not run it
+  sh(work, "rm apps/web/ok.txt");
+  const signed = await attest({ repoRoot: work, base: "origin/main", githubToken: null, repoSlug: "acme/widgets", signOnly: true, log });
+  assert.deepEqual(signed.attested, ["web"]);
+  assert.ok(signed.refCommit);
+  assert.deepEqual(Object.keys((await verifyAttestation({ repoRoot: work, base: "origin/main", statusCreator: "alice", log })).attested), ["web"]);
+  // kept payload is gone once published
+  await assert.rejects(attest({ repoRoot: work, base: "origin/main", githubToken: null, repoSlug: "acme/widgets", signOnly: true, log }), /no checks kept/);
+  // a new commit: the kept checks are for another commit
+  sh(work, "git checkout -q apps/web/ok.txt && echo five >> apps/web/a.txt && git commit -qam five");
+  await attest({ repoRoot: work, base: "origin/main", githubToken: null, repoSlug: "acme/widgets", checkOnly: true, log });
+  sh(work, "echo six >> apps/web/a.txt && git commit -qam six");
+  await assert.rejects(attest({ repoRoot: work, base: "origin/main", githubToken: null, repoSlug: "acme/widgets", signOnly: true, log }), /no checks kept|another commit/);
+});

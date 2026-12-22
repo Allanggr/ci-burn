@@ -26,6 +26,15 @@ stand for the pull request's heavy jobs.
 4. The repository's own gating step turns those filters off; their jobs read as skipped, and the
    merge gate treats a skip as it treats a paths-filter skip. The default branch never skips.
 
+### Two steps when the login cannot happen right away
+
+The Sigstore device-flow code is valid for 5 minutes, and a check run can take longer than that.
+`ci-burn attest --check-only` runs the checks and keeps the passing payload in the worktree's git
+dir (`.git/ci-burn/pending-<head>.json`, never in the tree); `ci-burn attest --sign-only`, when you
+are at the screen, signs and publishes it in seconds. A kept payload is refused once the head, the
+tree or a filter's patch hash changed, and deleted once published. A plain `attest` whose signing
+fails says the same: the checks are kept, run `--sign-only`.
+
 ## What it does not do
 
 - It does not stop a dishonest author or a compromised laptop: the identity list is the trust,
