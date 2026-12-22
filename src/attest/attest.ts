@@ -75,6 +75,10 @@ export async function attest(opts: AttestOptions): Promise<AttestResult> {
     for (const f of Object.keys(payload.filters)) {
       if (!hashes[f] || payload.filters[f].hash !== hashes[f]) throw new Error(`--sign-only: the kept checks for ${f} no longer match this branch against ${opts.base}; run the checks again`);
     }
+    // The verifier measures the age from the time the checks finished, not from the signature: a
+    // payload kept past max_age_days would be signed, published and then refused.
+    const ageDays = (Date.now() - new Date(payload.finished_at).getTime()) / 86_400_000;
+    if (ageDays > manifest.trust.max_age_days) throw new Error(`--sign-only: the kept checks are ${ageDays.toFixed(1)} days old and the manifest trusts ${manifest.trust.max_age_days}; run the checks again`);
     log(`signing the checks kept for ${head.slice(0, 12)}: ${Object.keys(payload.filters).join(", ")}`);
   } else for (const f of toRun) {
     const check = manifest.checks[f];
