@@ -37,30 +37,32 @@ export async function fetchDataset(
   const workflows = (await gh.workflows(owner, repo)).filter((w) => w.state === "active" || w.state === "disabled_manually");
   log(`${workflows.length} workflows, ${window.days.length} days (${window.days[0]} to ${window.days[window.days.length - 1]})`);
 
-  // Listings: one call per (workflow, day) not yet cached, more for busy days.
-  const listings: { workflow: (typeof workflows)[number]; day: string }[] = [];
+  // Listings: the repository's runs per day (one call per 100 runs), cached once the day is over
+  // and every run of it complete. A day over GitHub's 1,000-run cap is listed workflow by workflow.
   const runs = new Map<number, Run>();
   const truncatedDays: Dataset["truncatedDays"] = [];
-  for (const w of workflows) for (const day of window.days) listings.push({ workflow: w, day });
-  const missing: typeof listings = [];
-  for (const l of listings) {
-    const ids = l.day < today ? cache.getDay(l.workflow.id, l.day) : null;
-    if (ids) for (const id of ids) {
-      const rec = cache.getRun(id);
-      if (rec) runs.set(id, rec.run);
-      else missing.push(l); // the day's listing is known but a run of it is not cached: list again
-    } else missing.push(l);
+  const missing: string[] = [];
+  for (const day of window.days) {
+    const ids = day < today ? cache.getDay(0, day) : null;
+    if (ids && ids.every((id) => cache.getRun(id))) for (const id of ids) runs.set(id, cache.getRun(id)!.run);
+    else missing.push(day);
   }
-  const uniqueMissing = [...new Map(missing.map((l) => [`${l.workflow.id}-${l.day}`, l])).values()];
-  log(`listing ${uniqueMissing.length} (workflow, day) pairs (${listings.length - uniqueMissing.length} cached)`);
-  const listed = await pool(uniqueMissing, opts.concurrency ?? 8, async (l) => {
-    const { runs: rs, truncated } = await gh.runsOfDay(owner, repo, l.workflow.id, l.day);
-    if (truncated) truncatedDays.push({ workflow: l.workflow.name, day: l.day });
-    return { ...l, runs: rs };
+  log(`listing ${missing.length} day(s) (${window.days.length - missing.length} cached)`);
+  const listed = await pool(missing, Math.min(4, opts.concurrency ?? 8), async (day) => {
+    const { runs: rs, truncated } = await gh.runsOfDay(owner, repo, day);
+    if (!truncated) return { day, runs: rs };
+    // Over the cap: per workflow, each under it or named as truncated.
+    const all: Run[] = [];
+    for (const w of workflows) {
+      const r = await gh.runsOfDay(owner, repo, day, w.id);
+      if (r.truncated) truncatedDays.push({ workflow: w.name, day });
+      all.push(...r.runs);
+    }
+    return { day, runs: all };
   });
   for (const l of listed) {
     for (const r of l.runs) runs.set(r.id, r);
-    if (l.day < today && l.runs.every((r) => r.status === "completed")) cache.putDay(l.workflow.id, l.day, l.runs.map((r) => r.id));
+    if (l.day < today && l.runs.every((r) => r.status === "completed")) cache.putDay(0, l.day, l.runs.map((r) => r.id));
   }
 
   // Jobs: one call per run (more over 100 jobs), skipping cached complete runs.

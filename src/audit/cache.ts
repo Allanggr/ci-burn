@@ -53,7 +53,7 @@ export class RunCache {
   putRun(rec: RunRecord): void {
     writeFileSync(join(this.dir, "runs", `${rec.run.id}.json`), JSON.stringify(rec));
   }
-  /** Run ids listed for a (workflow, day), when that day is finished and was listed before. */
+  /** Run ids listed for a day (workflowId 0: the whole repository), when that day is finished and was listed before. */
   getDay(workflowId: number, day: string): number[] | null {
     const p = join(this.dir, "days", `${workflowId}-${day}.json`);
     return existsSync(p) ? (JSON.parse(readFileSync(p, "utf8")) as number[]) : null;
