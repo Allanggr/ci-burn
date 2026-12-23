@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { filtersFromWorkflow, matchedFilters } from "../src/attest/filters.ts";
@@ -196,8 +196,19 @@ test("--check-only keeps the passing checks; --sign-only publishes them without 
   assert.deepEqual(Object.keys((await verifyAttestation({ repoRoot: work, base: "origin/main", statusCreator: "alice", log })).attested), ["web"]);
   // kept payload is gone once published
   await assert.rejects(attest({ repoRoot: work, base: "origin/main", githubToken: null, repoSlug: "acme/widgets", signOnly: true, log }), /no checks kept/);
+  // kept checks older than max_age_days are refused before any login
+  sh(work, "git checkout -q apps/web/ok.txt && echo stale >> apps/web/a.txt && git commit -qam stale");
+  await attest({ repoRoot: work, base: "origin/main", githubToken: null, repoSlug: "acme/widgets", checkOnly: true, log });
+  {
+    const h = sh(work, "git rev-parse HEAD");
+    const f = join(sh(work, "git rev-parse --absolute-git-dir"), "ci-burn", `pending-${h}.json`);
+    const kept = JSON.parse(readFileSync(f, "utf8"));
+    kept.finished_at = new Date(Date.now() - 8 * 86_400_000).toISOString();
+    writeFileSync(f, JSON.stringify(kept));
+  }
+  await assert.rejects(attest({ repoRoot: work, base: "origin/main", githubToken: null, repoSlug: "acme/widgets", signOnly: true, log }), /days old/);
   // a new commit: the kept checks are for another commit
-  sh(work, "git checkout -q apps/web/ok.txt && echo five >> apps/web/a.txt && git commit -qam five");
+  sh(work, "echo five >> apps/web/a.txt && git commit -qam five");
   await attest({ repoRoot: work, base: "origin/main", githubToken: null, repoSlug: "acme/widgets", checkOnly: true, log });
   sh(work, "echo six >> apps/web/a.txt && git commit -qam six");
   await assert.rejects(attest({ repoRoot: work, base: "origin/main", githubToken: null, repoSlug: "acme/widgets", signOnly: true, log }), /no checks kept|another commit/);
