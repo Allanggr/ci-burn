@@ -19,7 +19,8 @@ function fakeFetch(): typeof fetch {
     const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
     if (p === "/repos/o/r") return ok({ default_branch: "main", private: true });
     if (p === "/repos/o/r/actions/workflows") return ok({ total_count: 1, workflows: [{ id: 1, name: "ci", path: ".github/workflows/ci.yml", state: "active" }] });
-    if (p === "/repos/o/r/actions/workflows/1/runs") return ok(url.searchParams.get("created") === day ? { total_count: 2, workflow_runs: [run(1), run(2)] } : { total_count: 0, workflow_runs: [] });
+    if (p === "/repos/o/r/actions/runs") return ok(url.searchParams.get("created") === day ? { total_count: 2, workflow_runs: [run(1), run(2)] } : { total_count: 0, workflow_runs: [] });
+    if (p === "/repos/o/r/actions/workflows/1/runs") throw new Error("per-workflow listing must not be used under the cap");
     if (p === "/repos/o/r/actions/runs/1/jobs") return ok({ total_count: 1, jobs: [job] });
     if (p === "/repos/o/r/actions/runs/2/jobs") return new Response("bad gateway", { status: 502 });
     if (p === "/rate_limit") return ok({ resources: { core: { remaining: 4000, reset: Math.floor(Date.now() / 1000) + 3600 } } });

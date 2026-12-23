@@ -92,11 +92,16 @@ export class GitHub {
     return out;
   }
 
-  /** Runs of one workflow created on one UTC day. `truncated` when GitHub's 1,000-run listing cap cut it. */
-  async runsOfDay(owner: string, repo: string, workflowId: number, day: string): Promise<{ runs: Run[]; truncated: boolean }> {
+  /**
+   * Runs created on one UTC day: the repository's listing (one call per 100 runs; `created=<day>` is
+   * honoured there, a range is not: it answers the 2,500 cap), or one workflow's when `workflowId`
+   * is given. `truncated` when GitHub's 1,000-run cap on a listing cut it.
+   */
+  async runsOfDay(owner: string, repo: string, day: string, workflowId?: number): Promise<{ runs: Run[]; truncated: boolean }> {
     const runs: Run[] = [];
     let total = 0;
-    for await (const p of this.pages<Run>(`/repos/${owner}/${repo}/actions/workflows/${workflowId}/runs`, "workflow_runs", { created: day })) {
+    const path = workflowId === undefined ? `/repos/${owner}/${repo}/actions/runs` : `/repos/${owner}/${repo}/actions/workflows/${workflowId}/runs`;
+    for await (const p of this.pages<Run>(path, "workflow_runs", { created: day })) {
       runs.push(...p.items);
       total = p.total;
       if (runs.length >= 1000) break;
